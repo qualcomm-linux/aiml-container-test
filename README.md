@@ -62,6 +62,24 @@ accessible image payload for the requested suite remain mandatory. Generic
 images come from scheduled `build.yml` runs (legacy `workflow_run` runs are
 also accepted); Arduino images come from scheduled `linux-arduino.yml` runs.
 
+## llama.cpp on Glymur CRD
+
+The [llama.cpp workflow][llamacpp] cross-builds upstream llama.cpp with the
+Hexagon backend in the Snapdragon toolchain container, boots the latest generic
+`qcom-deb-images` build on a Glymur CRD in LAVA and runs `llama-bench` with a
+pinned Llama 3.2 1B Q4_0 model, on the CPU and on the NPU (`HTP0`). Prompt
+processing and token generation rates are reported in tokens per second.
+
+The build is not containerized on the DUT; it can be reproduced locally with
+Docker (amd64, or arm64 with amd64 emulation):
+
+```bash
+LLAMA_REF=master ci/llamacpp/build-llamacpp.sh out/
+```
+
+`out/llama.cpp`, `out/BUILD_INFO` and `ci/llamacpp/run-llamacpp.sh` copied
+into one directory on a board are enough to run the same tests by hand.
+
 ## License
 
 *AIML container test* is licensed under the [BSD-3-clause License](https://spdx.org/licenses/BSD-3-Clause.html). See [LICENSE](LICENSE) for the full license text.
@@ -69,4 +87,5 @@ also accepted); Arduino images come from scheduled `linux-arduino.yml` runs.
 [build]: https://github.com/qualcomm-linux/aiml-container-test/actions/workflows/build-on-push.yml
 [build-badge]: https://img.shields.io/github/actions/workflow/status/qualcomm-linux/aiml-container-test/build-on-push.yml?label=build
 [daily]: https://github.com/qualcomm-linux/aiml-container-test/actions/workflows/build-daily.yml
+[llamacpp]: https://github.com/qualcomm-linux/aiml-container-test/actions/workflows/llamacpp.yml
 [daily-badge]: https://img.shields.io/github/actions/workflow/status/qualcomm-linux/aiml-container-test/build-daily.yml?label=daily%20LAVA
