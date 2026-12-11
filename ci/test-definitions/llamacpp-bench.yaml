@@ -1,0 +1,11 @@
+metadata:
+  format: Lava-Test Test Definition 1.0
+  name: llamacpp-bench
+  description: llama.cpp CPU and Hexagon NPU inference benchmarks
+parse:
+  pattern: '^LAVA_RESULT test_case_id=(?P<test_case_id>\S+)(?: measurement=(?P<measurement>\S+) units=(?P<units>\S+))? result=(?P<result>pass|fail) record_end=1\r?$'
+run:
+  steps:
+  - test -x run-llamacpp.sh
+  - test -x llama.cpp/bin/llama-bench
+  - ./run-llamacpp.sh
