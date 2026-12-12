@@ -48,6 +48,17 @@ while [[ $# -gt 0 ]]; do
         *) shift ;;
     esac
 done
+if [[ "$device" == HTP0 ]]; then
+    found=0
+    IFS=: read -r -a dirs <<<"$LD_LIBRARY_PATH"
+    for dir in "${dirs[@]}"; do
+        [[ -e "$dir/libcdsprpc.so" ]] && found=1
+    done
+    if (( ! found )); then
+        echo "ggml-hex: failed to load libcdsprpc.so" >&2
+        exit 5
+    fi
+fi
 if [[ "$device" == "${MOCK_FAIL_DEVICE:-}" ]]; then
     echo "ggml_hexagon: failed to open session" >&2
     exit 3
@@ -59,7 +70,8 @@ case "$device" in
 esac
 cat <<EOF
 [
-  {"n_prompt": 512, "n_gen": 0, "avg_ts": $pp, "stddev_ts": 1.5},
+  {"n_prompt": 512, "n_gen": 0, "avg_ts": 1.0, "stddev_ts": 1.5,
+   "samples_ts": [10.0, $pp, $pp]},
   {"n_prompt": 0, "n_gen": 128, "avg_ts": $tg, "stddev_ts": 0.25}
 ]
 EOF
@@ -95,6 +107,8 @@ class RunLlamacppTest(unittest.TestCase):
         self.dev_root = self.root / "dev"
         self.dev_root.mkdir()
         self.calls = self.root / "calls"
+        self.fastrpc_lib = self.root / "libcdsprpc.so.1"
+        self.fastrpc_lib.write_bytes(b"")
         self.build_info = self.root / "BUILD_INFO"
         self.build_info.write_text("llama_commit=abc123\n", encoding="utf-8")
 
@@ -117,6 +131,7 @@ class RunLlamacppTest(unittest.TestCase):
                 "DEV_ROOT": str(self.dev_root),
                 "GROW_ROOTFS": "0",
                 "MOCK_CALLS": str(self.calls),
+                "FASTRPC_LIB": str(self.fastrpc_lib),
             }
         )
         env.update(extra_env)
@@ -184,6 +199,14 @@ class RunLlamacppTest(unittest.TestCase):
             calls,
         )
         self.assertEqual(len(calls), 6)
+
+    def test_htp_backend_fails_without_fastrpc_library(self):
+        process, results = self.run_script(FASTRPC_LIB=str(self.root / "missing"))
+
+        self.assertEqual(process.returncode, 1)
+        self.assertEqual(results["llamacpp-bench-cpu-pp512"][0], "pass")
+        self.assertEqual(results["llamacpp-bench-htp0-pp512"], ("fail", None, None))
+        self.assertIn("libcdsprpc not found", process.stderr)
 
     def test_htp_failure_does_not_hide_cpu_results(self):
         process, results = self.run_script(MOCK_FAIL_DEVICE="HTP0")

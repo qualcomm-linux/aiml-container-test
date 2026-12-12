@@ -155,12 +155,15 @@ check_model()
 	printf '%s  %s\n' "$MODEL_SHA256" "$model_path" | sha256sum -c -
 }
 
-# Print "<test>\t<avg_ts>\t<stddev_ts>" for each llama-bench JSON entry.
+# Print "<test>\t<median_ts>\t<avg_ts>\t<stddev_ts>" for each llama-bench
+# JSON entry. The median is reported because the first repetition is often
+# much slower than the others.
 parse_bench_json()
 {
 	python3 -c '
 import json
 import math
+import statistics
 import sys
 
 for entry in json.load(sys.stdin):
@@ -174,9 +177,11 @@ for entry in json.load(sys.stdin):
         name = f"pp{n_prompt}+tg{n_gen}"
     avg = float(entry["avg_ts"])
     stddev = float(entry["stddev_ts"])
-    if not math.isfinite(avg) or avg <= 0:
-        raise SystemExit(f"invalid avg_ts for {name}: {avg}")
-    print(f"{name}\t{avg:.3f}\t{stddev:.3f}")
+    samples = [float(sample) for sample in entry.get("samples_ts") or [avg]]
+    median = statistics.median(samples)
+    if not all(math.isfinite(value) and value > 0 for value in [avg, median]):
+        raise SystemExit(f"invalid rate for {name}: avg={avg} median={median}")
+    print(f"{name}\t{median:.3f}\t{avg:.3f}\t{stddev:.3f}")
 '
 }
 
@@ -187,7 +192,7 @@ run_bench()
 	local output="$WORK_DIR/bench-$backend.json"
 	local parsed="$WORK_DIR/bench-$backend.tsv"
 	local -a device_args
-	local test_case_id name avg stddev status
+	local test_case_id name median avg stddev status
 
 	case "$backend" in
 		cpu) device_args=(--device none -ngl 0) ;;
@@ -200,7 +205,7 @@ run_bench()
 	esac
 
 	printf '\n=== llama-bench backend=%s ===\n' "$backend"
-	LD_LIBRARY_PATH="$LLAMACPP_DIR/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+	LD_LIBRARY_PATH="$WORK_DIR/lib:$LLAMACPP_DIR/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
 		ADSP_LIBRARY_PATH="$LLAMACPP_DIR/lib" \
 		timeout "$BENCH_TIMEOUT" \
 		"$LLAMACPP_DIR/bin/llama-bench" \
@@ -220,25 +225,49 @@ run_bench()
 
 	while IFS= read -r test_case_id; do
 		name=${test_case_id##*-}
-		avg=$(awk -F '\t' -v name="$name" '$1 == name { print $2; exit }' "$parsed")
-		stddev=$(awk -F '\t' -v name="$name" '$1 == name { print $3; exit }' "$parsed")
-		if [[ -z "$avg" ]]; then
+		median=$(awk -F '\t' -v name="$name" '$1 == name { print $2; exit }' "$parsed")
+		avg=$(awk -F '\t' -v name="$name" '$1 == name { print $3; exit }' "$parsed")
+		stddev=$(awk -F '\t' -v name="$name" '$1 == name { print $4; exit }' "$parsed")
+		if [[ -z "$median" ]]; then
 			echo "llama-bench backend=$backend produced no $name result" >&2
 			emit_failure "$test_case_id"
 			continue
 		fi
-		printf 'LLAMACPP_BENCH test_case_id=%s avg_ts=%s stddev_ts=%s\n' \
-			"$test_case_id" "$avg" "$stddev"
-		emit_pass "$test_case_id" "$avg" t/s
+		printf 'LLAMACPP_BENCH test_case_id=%s median_ts=%s avg_ts=%s stddev_ts=%s\n' \
+			"$test_case_id" "$median" "$avg" "$stddev"
+		emit_pass "$test_case_id" "$median" t/s
 	done < <(bench_case_ids "$backend")
+}
+
+# ggml-hexagon dlopen()s the unversioned libcdsprpc.so, which Debian only
+# ships in the -dev package; point it at the runtime library instead.
+link_fastrpc_library()
+{
+	local library=${FASTRPC_LIB:-}
+
+	if [[ -z "$library" ]]; then
+		library=$(/sbin/ldconfig -p 2>/dev/null |
+			awk '$1 ~ /^libcdsprpc\.so/ { print $NF; exit }')
+	fi
+	if [[ -z "$library" ]]; then
+		library=$(compgen -G '/usr/lib/*/libcdsprpc.so*' | head -n1)
+	fi
+	if [[ -z "$library" || ! -e "$library" ]]; then
+		echo "WARNING: libcdsprpc not found; the HTP backend will be unavailable" >&2
+		return
+	fi
+	printf 'LLAMACPP_FASTRPC library=%s\n' "$library"
+	ln -sf "$library" "$WORK_DIR/lib/libcdsprpc.so"
 }
 
 WORK_DIR=$(mktemp -d)
 trap 'rm -rf "$WORK_DIR"' EXIT
+mkdir -p "$WORK_DIR/lib"
 
 print_provenance
 grow_rootfs
 npu_preflight
+link_fastrpc_library
 
 if check_model; then
 	emit_pass llamacpp-model-check
