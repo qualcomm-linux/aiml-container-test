@@ -221,7 +221,7 @@ jobs:
             --run-attempt "$GITHUB_RUN_ATTEMPT"
 
       - name: Submit LAVA job
-        id: lava_attempt
+        id: lava
         continue-on-error: true
         timeout-minutes: 240
         uses: foundriesio/lava-action@2392ee48130c6d99c97bb91cddb46d1fcde43f3e # v14
@@ -238,34 +238,7 @@ jobs:
           test_job_file_name_prefix: llamacpp-${{ env.SUITE }}-${{ github.run_attempt }}-
 
       - name: Check whether llama.cpp tests ran
-        id: first_execution
-        if: always()
-        continue-on-error: true
-        run: |
-          python3 ci/check_lava_execution.py \
-            --suite llamacpp-bench --case-prefix llamacpp- \
-            "test-results-llamacpp-${SUITE}-glymur-crd.xml"
-
-      - name: Retry LAVA job
-        id: lava_retry
-        if: always() && steps.first_execution.outcome == 'failure'
-        continue-on-error: true
-        timeout-minutes: 240
-        uses: foundriesio/lava-action@2392ee48130c6d99c97bb91cddb46d1fcde43f3e # v14
-        with:
-          lava_token: ${{ secrets.LAVATOKEN }}
-          lava_url: 'lava.infra.foundries.io'
-          job_definition: ${{ env.LAVA_TEMPLATE }}
-          wait_for_job: true
-          fail_action_on_failure: true
-          fail_action_on_incomplete: true
-          save_result_as_artifact: true
-          save_job_details: true
-          result_file_name: test-results-llamacpp-${{ env.SUITE }}-glymur-crd
-          test_job_file_name_prefix: llamacpp-${{ env.SUITE }}-${{ github.run_attempt }}-
-
-      - name: Check final llama.cpp test execution
-        id: final_execution
+        id: execution
         if: always()
         continue-on-error: true
         run: |
@@ -282,8 +255,7 @@ jobs:
           QCOM_RUN_ID: ${{ needs.resolve-qcom-image.outputs.run_id }}
         run: |
           set -euo pipefail
-          # A retry leaves two job detail files; report on the latest job.
-          job_id=$(jq -ser 'map(.id) | max | tostring | select(test("^[0-9]+$"))' \
+          job_id=$(jq -er '.id | tostring | select(test("^[0-9]+$"))' \
             llamacpp-"${SUITE}-${GITHUB_RUN_ATTEMPT}"-test-job-*.json)
           mkdir -p llamacpp-results
           curl --fail --silent --show-error --retry 3 \
@@ -325,18 +297,14 @@ jobs:
       - name: Fail on LAVA test failures
         if: always()
         env:
-          FINAL_EXECUTION_OUTCOME: ${{ steps.final_execution.outcome }}
-          FIRST_EXECUTION_OUTCOME: ${{ steps.first_execution.outcome }}
-          LAVA_ATTEMPT_OUTCOME: ${{ steps.lava_attempt.outcome }}
-          LAVA_RETRY_OUTCOME: ${{ steps.lava_retry.outcome }}
+          EXECUTION_OUTCOME: ${{ steps.execution.outcome }}
+          LAVA_OUTCOME: ${{ steps.lava.outcome }}
         run: |
-          if [[ "$FINAL_EXECUTION_OUTCOME" != success ]]; then
+          if [[ "$EXECUTION_OUTCOME" != success ]]; then
             echo "llama.cpp tests did not run to completion" >&2
             exit 1
           fi
-          if [[ "$LAVA_ATTEMPT_OUTCOME" == failure &&
-                "$FIRST_EXECUTION_OUTCOME" == success ]] ||
-             [[ "$LAVA_RETRY_OUTCOME" == failure ]]; then
+          if [[ "$LAVA_OUTCOME" != success ]]; then
             echo "llama.cpp tests ran, but LAVA reported test failures" >&2
             exit 1
           fi
