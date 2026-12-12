@@ -66,19 +66,26 @@ also accepted); Arduino images come from scheduled `linux-arduino.yml` runs.
 
 The [llama.cpp workflow][llamacpp] cross-builds upstream llama.cpp with the
 Hexagon backend in the Snapdragon toolchain container, boots the latest generic
-`qcom-deb-images` build on a Glymur CRD in LAVA and runs `llama-bench` with a
-pinned Llama 3.2 1B Q4_0 model, on the CPU and on the NPU (`HTP0`). Prompt
-processing and token generation rates are reported in tokens per second.
+`qcom-deb-images` build on a Glymur CRD in LAVA and runs `llama-bench` with the
+Llama 3.2 1B Q4_0 model pinned in `ci/llamacpp/model.env`, on the CPU and on
+the NPU (`HTP0`). Prompt processing and token generation rates are reported in
+tokens per second.
+
+The board has no network access, so the build, the model and the test scripts
+are shipped as one private tarball that LAVA downloads with the submitter's
+`Q_QLI_S3_TOKEN`; the LAVA job itself carries no credentials and is public.
 
 The build is not containerized on the DUT; it can be reproduced locally with
 Docker (amd64, or arm64 with amd64 emulation):
 
 ```bash
 LLAMA_REF=master ci/llamacpp/build-llamacpp.sh out/
+ci/llamacpp/fetch-model.sh out/models
 ```
 
-`out/llama.cpp`, `out/BUILD_INFO` and `ci/llamacpp/run-llamacpp.sh` copied
-into one directory on a board are enough to run the same tests by hand.
+`out/llama.cpp`, `out/models`, `out/BUILD_INFO`, `ci/llamacpp/model.env` and
+`ci/llamacpp/run-llamacpp.sh` copied into one directory on a board are enough
+to run the same tests by hand.
 
 ## License
 

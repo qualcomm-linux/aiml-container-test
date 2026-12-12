@@ -4,19 +4,25 @@
 #
 # Run llama.cpp inference benchmarks on the DUT and report LAVA results.
 #
-# Expects the install tree produced by build-llamacpp.sh next to this script
-# (or in LLAMACPP_DIR) and downloads a pinned GGUF model before benchmarking
-# each requested backend with llama-bench.
+# Expects the install tree produced by build-llamacpp.sh and the pinned GGUF
+# model next to this script (the DUT may have no network access), then
+# benchmarks each requested backend with llama-bench.
+#
+# Results are printed as LAVA_RESULT lines and, inside LAVA, also recorded with
+# lava-test-case: the deployed LAVA cannot parse result patterns whose
+# measurement group is optional.
 
 set -uo pipefail
 
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 LLAMACPP_DIR="${LLAMACPP_DIR:-$SCRIPT_DIR/llama.cpp}"
 BUILD_INFO="${BUILD_INFO:-$SCRIPT_DIR/BUILD_INFO}"
-MODEL_DIR="${MODEL_DIR:-/var/tmp/llamacpp-models}"
-MODEL_NAME="${MODEL_NAME:-Llama-3.2-1B-Instruct-Q4_0.gguf}"
-MODEL_URL="${MODEL_URL:-https://huggingface.co/bartowski/Llama-3.2-1B-Instruct-GGUF/resolve/067b946cf014b7c697f3654f621d577a3e3afd1c/Llama-3.2-1B-Instruct-Q4_0.gguf}"
-MODEL_SHA256="${MODEL_SHA256:-fa0390e7c043f89ae1847bd6682d748041a99d4ef3de0e0b27d33b6af97a8be8}"
+MODEL_DIR="${MODEL_DIR:-$SCRIPT_DIR/models}"
+MODEL_ENV="${MODEL_ENV:-$SCRIPT_DIR/model.env}"
+if [[ -z "${MODEL_NAME:-}" || -z "${MODEL_SHA256:-}" ]]; then
+	# shellcheck source=ci/llamacpp/model.env
+	source "$MODEL_ENV"
+fi
 BACKENDS="${BACKENDS:-cpu htp0}"
 BENCH_PROMPT_TOKENS="${BENCH_PROMPT_TOKENS:-512}"
 BENCH_GEN_TOKENS="${BENCH_GEN_TOKENS:-128}"
@@ -38,9 +44,12 @@ emit_pass()
 		printf \
 			'LAVA_RESULT test_case_id=%s measurement=%s units=%s result=pass record_end=1\n' \
 			"$test_case_id" "$measurement" "$units"
+		lava_test_case "$test_case_id" --result pass \
+			--measurement "$measurement" --units "$units"
 	else
 		printf 'LAVA_RESULT test_case_id=%s result=pass record_end=1\n' \
 			"$test_case_id"
+		lava_test_case "$test_case_id" --result pass
 	fi
 }
 
@@ -49,7 +58,15 @@ emit_failure()
 	local test_case_id=$1
 
 	printf 'LAVA_RESULT test_case_id=%s result=fail record_end=1\n' "$test_case_id"
+	lava_test_case "$test_case_id" --result fail
 	failures=$((failures + 1))
+}
+
+lava_test_case()
+{
+	if command -v lava-test-case >/dev/null; then
+		lava-test-case "$@"
+	fi
 }
 
 bench_case_ids()
@@ -127,27 +144,15 @@ npu_preflight()
 	fi
 }
 
-fetch_model()
+check_model()
 {
 	local model_path="$MODEL_DIR/$MODEL_NAME"
-	local partial="$model_path.partial"
 
-	mkdir -p "$MODEL_DIR" || return 1
-	if [[ -f "$model_path" ]] &&
-		printf '%s  %s\n' "$MODEL_SHA256" "$model_path" |
-		sha256sum -c - >/dev/null 2>&1; then
-		return 0
+	if [[ ! -f "$model_path" ]]; then
+		echo "model not found: $model_path" >&2
+		return 1
 	fi
-	rm -f "$model_path" "$partial"
-	if command -v wget >/dev/null; then
-		wget --no-verbose --tries=3 --timeout=60 -O "$partial" "$MODEL_URL" ||
-			return 1
-	else
-		curl --fail --location --retry 3 --silent --show-error \
-			--output "$partial" "$MODEL_URL" || return 1
-	fi
-	printf '%s  %s\n' "$MODEL_SHA256" "$partial" | sha256sum -c - || return 1
-	mv "$partial" "$model_path"
+	printf '%s  %s\n' "$MODEL_SHA256" "$model_path" | sha256sum -c -
 }
 
 # Print "<test>\t<avg_ts>\t<stddev_ts>" for each llama-bench JSON entry.
@@ -235,13 +240,13 @@ print_provenance
 grow_rootfs
 npu_preflight
 
-if fetch_model; then
-	emit_pass llamacpp-model-fetch
+if check_model; then
+	emit_pass llamacpp-model-check
 	for backend in $BACKENDS; do
 		run_bench "$backend" "$MODEL_DIR/$MODEL_NAME"
 	done
 else
-	emit_failure llamacpp-model-fetch
+	emit_failure llamacpp-model-check
 	for backend in $BACKENDS; do
 		fail_bench_cases "$backend"
 	done

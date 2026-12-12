@@ -13,10 +13,13 @@ import textwrap
 import unittest
 from pathlib import Path
 
+import yaml
+
 REPOSITORY = Path(__file__).parents[2]
 RUN_LLAMACPP = REPOSITORY / "ci/llamacpp/run-llamacpp.sh"
 LAVA_TEMPLATE = REPOSITORY / "ci/lava-llamacpp/glymur-crd/boot.yaml"
 TEST_DEFINITION = REPOSITORY / "ci/test-definitions/llamacpp-bench.yaml"
+MODEL_ENV = REPOSITORY / "ci/llamacpp/model.env"
 
 
 def load_module(name, path):
@@ -109,7 +112,6 @@ class RunLlamacppTest(unittest.TestCase):
                 "BUILD_INFO": str(self.build_info),
                 "MODEL_DIR": str(self.model_dir),
                 "MODEL_NAME": "model.gguf",
-                "MODEL_URL": "https://invalid.example/model.gguf",
                 "MODEL_SHA256": self.model_sha256,
                 "SYS_ROOT": str(self.sys_root),
                 "DEV_ROOT": str(self.dev_root),
@@ -143,7 +145,7 @@ class RunLlamacppTest(unittest.TestCase):
             results,
             {
                 "llamacpp-npu-preflight": ("pass", None, None),
-                "llamacpp-model-fetch": ("pass", None, None),
+                "llamacpp-model-check": ("pass", None, None),
                 "llamacpp-bench-cpu-pp512": ("pass", "60.500", "t/s"),
                 "llamacpp-bench-cpu-tg128": ("pass", "20.250", "t/s"),
                 "llamacpp-bench-htp0-pp512": ("pass", "400.125", "t/s"),
@@ -157,6 +159,32 @@ class RunLlamacppTest(unittest.TestCase):
         self.assertIn("-p 512 -n 128 -r 3", calls[0])
         self.assertIn("LLAMACPP_PROVENANCE llama_commit=abc123", process.stdout)
 
+    def test_records_results_with_lava_test_case_inside_lava(self):
+        bin_dir = self.root / "lava-bin"
+        bin_dir.mkdir()
+        recorder = bin_dir / "lava-test-case"
+        recorder.write_text(
+            '#!/usr/bin/env bash\nprintf "%s\\n" "$*" >>"$LAVA_CALLS"\n',
+            encoding="utf-8",
+        )
+        recorder.chmod(0o755)
+        lava_calls = self.root / "lava-calls"
+
+        process, _ = self.run_script(
+            PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+            LAVA_CALLS=str(lava_calls),
+        )
+
+        self.assertEqual(process.returncode, 1)
+        calls = lava_calls.read_text(encoding="utf-8").splitlines()
+        self.assertIn("llamacpp-npu-preflight --result fail", calls)
+        self.assertIn("llamacpp-model-check --result pass", calls)
+        self.assertIn(
+            "llamacpp-bench-cpu-pp512 --result pass --measurement 60.500 --units t/s",
+            calls,
+        )
+        self.assertEqual(len(calls), 6)
+
     def test_htp_failure_does_not_hide_cpu_results(self):
         process, results = self.run_script(MOCK_FAIL_DEVICE="HTP0")
 
@@ -167,12 +195,10 @@ class RunLlamacppTest(unittest.TestCase):
         self.assertEqual(results["llamacpp-bench-htp0-tg128"], ("fail", None, None))
 
     def test_model_checksum_mismatch_fails_every_benchmark(self):
-        process, results = self.run_script(
-            MODEL_SHA256="0" * 64, MODEL_URL="file:///nonexistent"
-        )
+        process, results = self.run_script(MODEL_SHA256="0" * 64)
 
         self.assertEqual(process.returncode, 1)
-        self.assertEqual(results["llamacpp-model-fetch"][0], "fail")
+        self.assertEqual(results["llamacpp-model-check"][0], "fail")
         for backend in ("cpu", "htp0"):
             for test in ("pp512", "tg128"):
                 self.assertEqual(
@@ -183,9 +209,8 @@ class RunLlamacppTest(unittest.TestCase):
 
 class RenderLavaTemplateTest(unittest.TestCase):
     URL = (
-        "https://qcom-prd-gh-artifacts.s3.amazonaws.com/"
-        "qualcomm-linux/aiml-container-test/123-1/llamacpp-test-repository.tar.gz"
-        "?X-Amz-Expires=21600&X-Amz-Signature=abc"
+        "https://qli-prod-artifacts.qualcomm.com/qcom-prd-gh-artifacts/"
+        "qualcomm-linux/aiml-container-test/123-1/"
     )
 
     def setUp(self):
@@ -195,57 +220,58 @@ class RenderLavaTemplateTest(unittest.TestCase):
 
     def render_glymur(self, url, run_attempt="1"):
         output = self.root / "job.yaml"
-        env = {"URL_UNDER_TEST": url}
-        previous = {key: os.environ.get(key) for key in env}
-        os.environ.update(env)
-        try:
-            status = RENDER.main(
-                [
-                    str(LAVA_TEMPLATE),
-                    "--output",
-                    str(output),
-                    "--set",
-                    "BUILD_DOWNLOAD_URL=https://example.com/1",
-                    "--set-env",
-                    "TEST_REPOSITORY_URL=URL_UNDER_TEST",
-                    "--set",
-                    "SUITE=trixie",
-                    "--set",
-                    "GITHUB_REPOSITORY=qualcomm-linux/aiml-container-test",
-                    "--set",
-                    f"GITHUB_RUN_ATTEMPT={run_attempt}",
-                    "--set",
-                    "GITHUB_RUN_ID=123",
-                    "--set",
-                    "GITHUB_SHA=" + "a" * 40,
-                    "--presigned-url-key",
-                    "TEST_REPOSITORY_URL",
-                    "--artifact",
-                    "llamacpp-test-repository.tar.gz",
-                    "--repository",
-                    "qualcomm-linux/aiml-container-test",
-                    "--run-id",
-                    "123",
-                    "--run-attempt",
-                    run_attempt,
-                ]
-            )
-        finally:
-            for key, value in previous.items():
-                if value is None:
-                    os.environ.pop(key, None)
-                else:
-                    os.environ[key] = value
+        status = RENDER.main(
+            [
+                str(LAVA_TEMPLATE),
+                "--output",
+                str(output),
+                "--set",
+                f"ARTIFACTS_URL={url}",
+                "--set",
+                "BUILD_DOWNLOAD_URL=https://example.com/1",
+                "--set",
+                "SUITE=trixie",
+                "--set",
+                "GITHUB_REPOSITORY=qualcomm-linux/aiml-container-test",
+                "--set",
+                f"GITHUB_RUN_ATTEMPT={run_attempt}",
+                "--set",
+                "GITHUB_RUN_ID=123",
+                "--set",
+                "GITHUB_SHA=" + "a" * 40,
+                "--artifacts-url-key",
+                "ARTIFACTS_URL",
+                "--repository",
+                "qualcomm-linux/aiml-container-test",
+                "--run-id",
+                "123",
+                "--run-attempt",
+                run_attempt,
+            ]
+        )
         return status, output
 
-    def test_renders_glymur_template(self):
+    def test_renders_public_glymur_job_with_token_header(self):
         status, output = self.render_glymur(self.URL)
 
         self.assertEqual(status, 0)
-        contents = output.read_text(encoding="utf-8")
-        self.assertIn(self.URL, contents)
-        self.assertIn("https://example.com/1/trixie-flash-emmc.tar.gz", contents)
-        self.assertNotIn("{{", contents)
+        job = yaml.safe_load(output.read_text(encoding="utf-8"))
+        self.assertEqual(job["visibility"], "public")
+        definitions = next(
+            action["test"]["definitions"] for action in job["actions"] if "test" in action
+        )
+        bench = next(d for d in definitions if d["name"] == "llamacpp-bench")
+        self.assertEqual(bench["repository"], self.URL + "llamacpp-test-repository.tar")
+        self.assertEqual(bench["headers"], {"QLIAuthorization": "Q_QLI_S3_TOKEN"})
+        deploy = job["actions"][0]["deploy"]
+        self.assertEqual(
+            deploy["qcomflash"]["url"], "https://example.com/1/trixie-flash-emmc.tar.gz"
+        )
+
+    def test_job_definition_carries_no_credentials(self):
+        contents = LAVA_TEMPLATE.read_text(encoding="utf-8")
+        self.assertNotIn("X-Amz", contents)
+        self.assertNotIn("compression", contents)
 
     def test_rejects_url_from_another_run(self):
         status, output = self.render_glymur(self.URL.replace("/123-1/", "/999-1/"))
@@ -258,10 +284,15 @@ class RenderLavaTemplateTest(unittest.TestCase):
 
         self.assertEqual(status, 1)
 
-    def test_rejects_unsigned_url(self):
-        status, _ = self.render_glymur(self.URL.split("?")[0])
-
-        self.assertEqual(status, 1)
+    def test_rejects_other_hosts_and_query_strings(self):
+        for url in (
+            self.URL.replace("qli-prod-artifacts.qualcomm.com", "example.com"),
+            self.URL + "?X-Amz-Signature=abc",
+            self.URL.rstrip("/"),
+        ):
+            with self.subTest(url=url):
+                status, _ = self.render_glymur(url)
+                self.assertEqual(status, 1)
 
     def test_rejects_missing_placeholder(self):
         with self.assertRaises(RENDER.TemplateError):
@@ -345,16 +376,21 @@ class CheckLlamacppExecutionTest(unittest.TestCase):
 
 
 class LlamacppDefinitionsTest(unittest.TestCase):
-    def test_test_definition_shares_result_protocol(self):
-        smoke = (REPOSITORY / "ci/test-definitions/aiml-container-smoke.yaml").read_text(
-            encoding="utf-8"
+    def test_test_definition_does_not_parse_output(self):
+        definition = yaml.safe_load(TEST_DEFINITION.read_text(encoding="utf-8"))
+
+        self.assertNotIn("parse", definition)
+        self.assertIn("./run-llamacpp.sh", definition["run"]["steps"])
+
+    def test_model_env_pins_revision_and_checksum(self):
+        values = dict(
+            line.split("=", 1)
+            for line in MODEL_ENV.read_text(encoding="utf-8").splitlines()
+            if line and not line.startswith("#")
         )
-        llamacpp = TEST_DEFINITION.read_text(encoding="utf-8")
-        pattern_line = next(
-            line for line in smoke.splitlines() if line.strip().startswith("pattern:")
-        )
-        self.assertIn(pattern_line, llamacpp)
-        self.assertIn("./run-llamacpp.sh", llamacpp)
+        self.assertRegex(values["MODEL_SHA256"], r"^[0-9a-f]{64}$")
+        self.assertRegex(values["MODEL_URL"], r"/resolve/[0-9a-f]{40}/")
+        self.assertTrue(values["MODEL_URL"].endswith("/" + values["MODEL_NAME"]))
 
     def test_template_is_outside_tflite_lava_directory(self):
         # lava-test.yml submits every template under ci/lava for TFLite.
