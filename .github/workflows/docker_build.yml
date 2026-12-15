@@ -33,7 +33,9 @@ jobs:
     outputs:
       url: ${{ steps.upload_artifacts_s3.outputs.url }}/aiml-container-${{ steps.build_identifier.outputs.identifier }}.tar
       container_digest: ${{ steps.container_metadata.outputs.digest }}
-    runs-on: [ self-hosted, qcom-u2404, amd64 ]
+    # Native arm64: the TFLite Bazel build under QEMU took ~50 min and
+    # intermittently hung at exit until the step timeout.
+    runs-on: [ self-hosted, qcom-u2404, arm64 ]
     steps:
     - name: Checkout repository
       uses: actions/checkout@v6
@@ -148,11 +150,6 @@ jobs:
               "containerd-snapshotter": true
             }
           }
-
-    - name: Set up ARM64 emulation
-      uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
-      with:
-        platforms: arm64
 
     - name: Set up Docker Buildx
       uses: docker/setup-buildx-action@v4
