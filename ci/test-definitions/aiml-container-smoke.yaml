@@ -1,14 +1,13 @@
 metadata:
   format: Lava-Test Test Definition 1.0
   name: aiml-container-smoke
-parse:
-  pattern: '^LAVA_RESULT test_case_id=(?P<test_case_id>\S+)(?: measurement=(?P<measurement>\S+) units=(?P<units>\S+))? result=(?P<result>pass|fail) record_end=1\r?$'
 run:
   steps:
   - |
     bash -euo pipefail <<'EOF'
     test -s aiml-container.tar
     test -s qualcomm-cdi-generator.py
+    test -s lava-result-relay.sh
     printf 'AIML_PROVENANCE kernel=%s\n' "$(uname -r)"
     # QDL starts tests before the asynchronous first-boot resize necessarily
     # finishes, and loading the image needs the expanded filesystem.
@@ -67,5 +66,6 @@ run:
     if compgen -G '/dev/fastrpc-cdsp*' >/dev/null; then
       device_args+=(--device=qualcomm.com/fastrpc-cdsp=fastrpc-cdsp:all)
     fi
-    docker run --rm --network host "${device_args[@]}" --entrypoint /bin/bash "$image" -lc '[ -e /dev/card ] || ln -s /dev/dri /dev/card; /run-tflite.sh'
+    docker run --rm --network host "${device_args[@]}" --entrypoint /bin/bash "$image" -lc '[ -e /dev/card ] || ln -s /dev/dri /dev/card; /run-tflite.sh' |
+      bash ./lava-result-relay.sh
     EOF
