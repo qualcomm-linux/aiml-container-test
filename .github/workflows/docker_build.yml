@@ -237,6 +237,7 @@ jobs:
           44c38c8e8170268d5c1469c359f46b0a4e11a53f7d68b5a561030c9044b1bb0d "$repository/qualcomm-cdi-generator.LICENSE.txt" |
           sha256sum --check --strict
         chmod 0755 "$repository/qualcomm-cdi-generator.py"
+        cp -v ci/soc-perf-lock.sh "$repository/"
         tar -C "$repository" -cf - . |
           gzip -1 >OCI-artifacts/aiml-container-test-repository.tar.gz
         test -s OCI-artifacts/aiml-container-test-repository.tar.gz

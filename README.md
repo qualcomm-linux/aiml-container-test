@@ -55,6 +55,14 @@ GPU device is unavailable.
 
 CI tracks TensorFlow Lite latency per board in LAVA. Measurements and comparisons
 are published with each [Daily LAVA workflow][daily] run.
+
+Before the tests, `ci/soc-perf-lock.sh` sets the `performance` governor on every
+cpufreq policy and GPU devfreq device and disables all cpuidle states on the DUT.
+DDR and CDSP clocks are SoC specific and are only pinned when the board's LAVA
+job passes `PERF_LOCK_DDR_MHZ` (via `qcom_aoss` debugfs) or
+`PERF_LOCK_CDSP_CLOCKS=core:bus:dma-bus` (via `sysMonAppLE`, which also disables
+CDSP DCVS). The script prints what was requested and read back as one
+`AIML_PERF_LOCK` record in the LAVA log.
 LAVA image resolution selects valid publications from completed trusted
 `qcom-deb-images` workflow runs on `main` that are no more than 14 days old,
 independently of upstream test results. A live `build_url` pointer and an

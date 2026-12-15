@@ -56,6 +56,8 @@ run:
     fi
     python3 ./qualcomm-cdi-generator.py --classes gpu,dmaheap,fastrpc-cdsp --verbose
     docker info
+    # Unlocked runs are still useful; AIML_PERF_LOCK records what was applied.
+    bash ./soc-perf-lock.sh || echo "WARNING: SoC settings only partially applied"
     device_args=()
     if compgen -G '/dev/dri/renderD*' >/dev/null; then
       device_args+=(--device=qualcomm.com/gpu=renderD:all)
