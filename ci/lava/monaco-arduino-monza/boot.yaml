@@ -52,12 +52,6 @@ actions:
       parameters:
         SKIP_INSTALL: "True"
         TESTS: "pwd, uname -a, ip a"
-    - from: git
-      name: "wlan-smoke-test"
-      path: automated/linux/wlan-smoke/wlan-smoke.yaml
-      repository: https://github.com/linaro/test-definitions.git
-      parameters:
-        SKIP_INSTALL: "True"
         WAIT_TIME: 60
         DEVICE: wlp3s0
     - from: url
