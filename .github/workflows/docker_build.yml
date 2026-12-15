@@ -227,7 +227,7 @@ jobs:
         rm -rf -- "$repository"
         mkdir -v "$repository"
         cp -v "$IMAGE_TAR" "$repository/aiml-container.tar"
-        cp -v ci/test-definitions/aiml-container-smoke.yaml "$repository/"
+        cp -v ci/test-definitions/aiml-container-smoke.yaml ci/lava-result-relay.sh "$repository/"
         cdi_generator_commit=54c3cac049cee5afb1b983596d5dda6802b0d568
         curl --fail --location --retry 3 \
           --output "$repository/qualcomm-cdi-generator.py" \
