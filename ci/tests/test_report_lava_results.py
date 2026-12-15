@@ -19,6 +19,15 @@ REPORT = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(REPORT)
 
 
+PERF_LOCK_RECORD = (
+    "AIML_PERF_LOCK profile=1 status=locked "
+    "cpufreq=policy0:performance:300000-1800000:1800000 "
+    "cpuidle_disabled=4/4 cpuidle_states=WFI "
+    "devfreq=3d00000.gpu:performance:355000000 "
+    "ddr_mhz=not-requested cdsp_mhz=not-requested"
+)
+
+
 class ReportLavaResultsTest(unittest.TestCase):
     def setUp(self):
         self.temporary_directory = tempfile.TemporaryDirectory()
@@ -65,6 +74,7 @@ class ReportLavaResultsTest(unittest.TestCase):
             f"sha256={'a' * 64} path=/model.tflite",
             "INPUT test_case_prefix=tflite-label-image "
             f"sha256={'b' * 64} path=/input.bmp",
+            PERF_LOCK_RECORD,
         ]
         messages.extend(
             self.diagnostic_messages("tflite-label-image-cpu", 30.5, False)
@@ -182,6 +192,26 @@ class ReportLavaResultsTest(unittest.TestCase):
         )
         self.assertTrue(
             results["boards"][0]["test_configuration"]["op_profiling"]
+        )
+        self.assertEqual(
+            results["boards"][0]["test_configuration"]["perf_lock"],
+            {
+                "profile": "1",
+                "status": "locked",
+                "ddr_mhz": "not-requested",
+                "cdsp_mhz": "not-requested",
+            },
+        )
+        self.assertEqual(
+            results["boards"][0]["perf_lock"]["cpufreq"],
+            "policy0:performance:300000-1800000:1800000",
+        )
+        self.assertIn("## SoC settings", summary)
+        self.assertIn(
+            "| Test Board | 1 | locked | `policy0:performance:300000-1800000:1800000` "
+            "| 4/4 (`WFI`) | `3d00000.gpu:performance:355000000` "
+            "| `not-requested` | `not-requested` |",
+            summary,
         )
         label_result = results["boards"][0]["results"][0]
         self.assertEqual(len(label_result["samples"]), 10)
@@ -413,6 +443,36 @@ class ReportLavaResultsTest(unittest.TestCase):
         )
 
         self.assertIsNone(REPORT.read_previous(previous_path))
+
+    def test_perf_lock_record_is_parsed_strictly(self):
+        self.assertIsNone(REPORT.parse_perf_lock(["AIML_PROVENANCE kernel=1"]))
+        self.assertIsNone(
+            REPORT.parse_perf_lock(["TFLITE_OUTPUT " + PERF_LOCK_RECORD])
+        )
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            REPORT.parse_perf_lock([PERF_LOCK_RECORD, PERF_LOCK_RECORD])
+        with self.assertRaisesRegex(ValueError, "malformed"):
+            REPORT.parse_perf_lock(["AIML_PERF_LOCK profile=1 status=locked"])
+
+    def test_perf_lock_settings_gate_comparisons(self):
+        configuration = REPORT.perf_lock_configuration(
+            REPORT.parse_perf_lock([PERF_LOCK_RECORD])
+        )
+        changed = dict(configuration, ddr_mhz="3196:accepted")
+
+        self.assertTrue(
+            REPORT.board_configurations_match(
+                [{"id": "b", "test_configuration": {"perf_lock": configuration}}],
+                [{"id": "b", "test_configuration": {"perf_lock": dict(configuration)}}],
+            )
+        )
+        self.assertFalse(
+            REPORT.board_configurations_match(
+                [{"id": "b", "test_configuration": {"perf_lock": configuration}}],
+                [{"id": "b", "test_configuration": {"perf_lock": changed}}],
+            )
+        )
+        self.assertIsNone(REPORT.perf_lock_configuration(None))
 
     def test_statistics_use_sample_variance_and_flag_instability(self):
         statistics = REPORT.calculate_statistics(
