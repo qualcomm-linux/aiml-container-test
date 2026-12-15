@@ -14,6 +14,16 @@ from pathlib import Path
 SCHEMA_VERSION = 2
 MEASUREMENT_METHOD_VERSION = 3
 EXPECTED_SAMPLE_COUNT = 10
+PERF_LOCK_FIELDS = (
+    "profile",
+    "status",
+    "cpufreq",
+    "cpuidle_disabled",
+    "cpuidle_states",
+    "devfreq",
+    "ddr_mhz",
+    "cdsp_mhz",
+)
 UNSTABLE_CV_THRESHOLD = 0.05
 ACCELERATOR_ORDER = {"cpu": 0, "gpu": 1, "cdsp": 2}
 RESULT_FIELDS = [
@@ -271,6 +281,31 @@ def parse_record(message, prefix):
             raise ValueError(f"malformed {prefix} field: {token}")
         fields[key] = value
     return fields
+
+
+def parse_perf_lock(messages):
+    records = [
+        parse_record(message, "AIML_PERF_LOCK")
+        for message in messages
+        if message.startswith("AIML_PERF_LOCK ")
+    ]
+    if not records:
+        return None
+    if len(records) > 1:
+        raise ValueError("duplicate AIML_PERF_LOCK record")
+    if set(records[0]) != set(PERF_LOCK_FIELDS):
+        raise ValueError(f"malformed AIML_PERF_LOCK record: {records[0]}")
+    return records[0]
+
+
+def perf_lock_configuration(perf_lock):
+    # Read-back frequencies vary between runs; only what was requested and
+    # whether it took effect decides comparability.
+    if perf_lock is None:
+        return None
+    return {
+        key: perf_lock[key] for key in ("profile", "status", "ddr_mhz", "cdsp_mhz")
+    }
 
 
 def parse_optional_number(value):
@@ -668,6 +703,7 @@ def load_jobs(input_dir, board_map, lava_url):
                 "kernel": None,
                 "qairt": None,
                 "tflite_commit": None,
+                "perf_lock": None,
                 "test_configuration": {},
                 "lava_jobs": [],
                 "results": [],
@@ -691,6 +727,7 @@ def load_jobs(input_dir, board_map, lava_url):
 
         messages = extract_log_messages(log_file.read_text(encoding="utf-8"))
         provenance = parse_log_provenance(messages)
+        perf_lock = parse_perf_lock(messages)
         diagnostics = parse_diagnostics(messages)
         raw_results = parse_lava_results(messages)
         board["kernel"] = provenance["kernel"] or board["kernel"]
@@ -762,7 +799,9 @@ def load_jobs(input_dir, board_map, lava_url):
                 if provenance["label_image_count"]
                 else None
             ),
+            "perf_lock": perf_lock_configuration(perf_lock),
         }
+        board["perf_lock"] = perf_lock
         configuration_version = board["test_configuration"]["version"]
         if configuration_version != MEASUREMENT_METHOD_VERSION:
             raise ValueError(
@@ -1002,6 +1041,11 @@ def test_configuration_changes(board, previous_board):
             lambda value: str(value),
         ),
         ("label_image_count", "label-image count", lambda value: str(value)),
+        (
+            "perf_lock",
+            "SoC settings",
+            lambda value: ", ".join(f"{key}={value[key]}" for key in sorted(value)),
+        ),
     ]
     changes = []
     for key, label, formatter in fields:
@@ -1283,8 +1327,44 @@ def write_summary(path, boards, provenance, previous, previous_boards):
             lines.extend(f"- {change}" for change in configuration_changes)
             lines.append("")
 
+    perf_lock_table(lines, boards)
     provenance_table(lines, boards, provenance)
     path.write_text("\n".join(lines), encoding="utf-8")
+
+
+def perf_lock_table(lines, boards):
+    lines.extend(
+        [
+            "## SoC settings",
+            "",
+            "Applied by `ci/soc-perf-lock.sh` before the tests and read back. "
+            "Only reports with the same profile, status and DDR/CDSP requests "
+            "are compared.",
+            "",
+            "| Board | Profile | Status | CPU frequency (policy:governor:min-max:current kHz) | CPU idle states disabled | devfreq (device:governor:Hz) | DDR MHz | CDSP MHz |",
+            "|---|---|---|---|---|---|---|---|",
+        ]
+    )
+    for board in boards:
+        settings = board.get("perf_lock")
+        if settings is None:
+            cells = [board["name"], "N/A", "not recorded", "", "", "", "", ""]
+        else:
+            cells = [
+                board["name"],
+                settings["profile"],
+                settings["status"],
+                f"`{settings['cpufreq']}`",
+                f"{settings['cpuidle_disabled']} "
+                f"(`{settings['cpuidle_states']}`)",
+                f"`{settings['devfreq']}`",
+                f"`{settings['ddr_mhz']}`",
+                f"`{settings['cdsp_mhz']}`",
+            ]
+        lines.append(
+            "| " + " | ".join(markdown_escape(value) for value in cells) + " |"
+        )
+    lines.append("")
 
 
 def prepare_output(output_dir, input_dir, boards):

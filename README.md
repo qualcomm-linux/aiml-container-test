@@ -61,8 +61,8 @@ cpufreq policy and GPU devfreq device and disables all cpuidle states on the DUT
 DDR and CDSP clocks are SoC specific and are only pinned when the board's LAVA
 job passes `PERF_LOCK_DDR_MHZ` (via `qcom_aoss` debugfs) or
 `PERF_LOCK_CDSP_CLOCKS=core:bus:dma-bus` (via `sysMonAppLE`, which also disables
-CDSP DCVS). The script prints what was requested and read back as one
-`AIML_PERF_LOCK` record in the LAVA log.
+CDSP DCVS). What was requested and read back is reported per board; results are
+only compared with reports that used the same settings.
 LAVA image resolution selects valid publications from completed trusted
 `qcom-deb-images` workflow runs on `main` that are no more than 14 days old,
 independently of upstream test results. A live `build_url` pointer and an
