@@ -8,7 +8,12 @@ import re
 import sys
 from pathlib import Path
 
-from select_lava_boards import load_boards, parse_include, select_boards
+from select_lava_boards import (
+    enabled_boards,
+    load_boards,
+    parse_include,
+    select_boards,
+)
 
 
 IMAGE_SOURCES = ("generic", "arduino")
@@ -31,7 +36,7 @@ def route_inputs(boards, image_source, run_id, include):
         raise ValueError(f"unknown boards requested: {', '.join(unknown)}")
 
     if image_source == "all":
-        selected = requested or list(boards)
+        selected = requested or enabled_boards(boards)
     else:
         selected = select_boards(boards, image_source, include)
 

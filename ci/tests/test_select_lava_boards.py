@@ -40,6 +40,17 @@ class SelectLavaBoardsTest(unittest.TestCase):
             ["monza", "imola"],
         )
 
+    def test_empty_include_skips_disabled_boards(self):
+        self.boards["monza"]["enabled"] = False
+
+        self.assertEqual(
+            SELECTOR.select_boards(self.boards, "arduino", ""), ["imola"]
+        )
+        self.assertEqual(
+            SELECTOR.select_boards(self.boards, "arduino", '["monza"]'),
+            ["monza"],
+        )
+
     def test_rejects_board_from_another_image_source(self):
         with self.assertRaisesRegex(
             ValueError, "do not use the arduino image source: generic-board"

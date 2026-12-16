@@ -31,6 +31,8 @@ def load_boards(path):
             raise ValueError(f"board {board_id} has no display name")
         if BOARD_ID_PATTERN.fullmatch(board.get("image_source", "")) is None:
             raise ValueError(f"board {board_id} has an invalid image source")
+        if not isinstance(board.get("enabled", True), bool):
+            raise ValueError(f"board {board_id} has a non-boolean enabled flag")
         configured_types = board.get("device_types")
         if not isinstance(configured_types, list) or not configured_types:
             raise ValueError(f"board {board_id} has no LAVA device types")
@@ -46,6 +48,15 @@ def load_boards(path):
                 raise ValueError(f"duplicate LAVA device type: {device_type}")
             device_types.add(device_type)
     return boards
+
+
+# Disabled boards keep their template, so an explicit include still runs them.
+def enabled_boards(boards):
+    return [
+        board_id
+        for board_id, board in boards.items()
+        if board.get("enabled", True)
+    ]
 
 
 def validate_templates(boards, lava_dir):
@@ -101,8 +112,8 @@ def select_boards(boards, image_source, include):
     if not requested:
         requested = [
             board_id
-            for board_id, board in boards.items()
-            if board["image_source"] == image_source
+            for board_id in enabled_boards(boards)
+            if boards[board_id]["image_source"] == image_source
         ]
 
     unknown = sorted(set(requested) - set(boards))

@@ -3,6 +3,7 @@
   "boards": {
     "qrb2210-rb1": {
       "display_name": "RB1",
+      "enabled": false,
       "image_source": "generic",
       "device_types": [
         "qrb2210-rb1"
