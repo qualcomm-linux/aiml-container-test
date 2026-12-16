@@ -38,11 +38,8 @@ run:
     temporary.chmod(0o644)
     temporary.replace(path)
     PY
-    if systemctl is-active --quiet docker; then
-      systemctl restart docker
-    else
-      systemctl start docker
-    fi
+    # Also covers a docker.service still starting with the old config.
+    systemctl restart docker
     load_output=$(docker load -i aiml-container.tar)
     rm -f aiml-container.tar
     printf '%s\n' "$load_output"
