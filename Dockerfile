@@ -204,6 +204,8 @@ COPY <<EOF /usr/share/hexagon-dsp/conf.d/aiml-container-machines.yaml
 machines:
   Qualcomm Technologies, Inc. Robotics RB3gen2:
     DSP_LIBRARY_PATH: qcm6490/Thundercomm/RB3gen2/dsp
+  Qualcomm Technologies, Inc. Glymur CRD:
+    DSP_LIBRARY_PATH: glymur/Qualcomm/Glymur-CRD/dsp
   Arduino Monza:
     DSP_LIBRARY_PATH: qcs8300/Arduino/Monza/dsp
   Arduino VENTUNO Q:
