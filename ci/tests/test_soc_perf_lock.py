@@ -40,13 +40,18 @@ class SocPerfLockTest(unittest.TestCase):
         self.write(
             self.sys / "class/devfreq/3d00000.gpu",
             available_governors="simple_ondemand performance",
+            available_frequencies="180000000 355000000 600000000",
             governor="simple_ondemand",
+            min_freq="180000000",
+            max_freq="600000000",
             cur_freq="355000000",
         )
         self.write(
             self.sys / "class/devfreq/soc:bwmon",
             available_governors="performance",
             governor="bw_hwmon",
+            min_freq="200000",
+            max_freq="1200000",
             cur_freq="762000",
         )
         self.ddr_node = self.sys / "kernel/debug/qcom_aoss/ddr_frequency_mhz"
@@ -97,12 +102,43 @@ class SocPerfLockTest(unittest.TestCase):
         self.assertEqual(fields["cpuidle_states"], "WFI,cluster_sleep")
         self.assertEqual(
             fields["devfreq"],
-            "3d00000.gpu:performance:355000000,soc:bwmon:bw_hwmon:762000",
+            "3d00000.gpu:performance:180000000-600000000:355000000,"
+            "soc:bwmon:bw_hwmon:200000-1200000:762000",
         )
         self.assertEqual(fields["ddr_mhz"], "not-requested")
         self.assertEqual(fields["cdsp_mhz"], "not-requested")
         self.assertEqual(self.read("devices/system/cpu/cpu1/cpuidle/state1/disable"), "1")
         self.assertEqual(self.read("class/devfreq/soc:bwmon/governor"), "bw_hwmon")
+
+    def test_gpu_without_performance_governor_is_pinned_to_its_top_frequency(self):
+        gpu = self.sys / "class/devfreq/3d00000.gpu"
+        self.write(
+            gpu,
+            available_governors="simple_ondemand",
+            available_frequencies="600000000 355000000 180000000",
+            max_freq="355000000",
+        )
+
+        result, fields = self.run_lock()
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(fields["status"], "locked")
+        self.assertIn(
+            "3d00000.gpu:simple_ondemand:600000000-600000000:", fields["devfreq"]
+        )
+
+    def test_gpu_without_governor_or_frequencies_is_partial(self):
+        self.write(
+            self.sys / "class/devfreq/3d00000.gpu",
+            available_governors="simple_ondemand",
+            available_frequencies="",
+        )
+
+        result, fields = self.run_lock()
+
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(fields["status"], "partial")
+        self.assertIn("neither a performance governor", result.stderr)
 
     def test_missing_performance_governor_is_partial(self):
         self.write(
