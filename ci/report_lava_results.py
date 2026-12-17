@@ -1341,7 +1341,7 @@ def perf_lock_table(lines, boards):
             "Only reports with the same profile, status and DDR/CDSP requests "
             "are compared.",
             "",
-            "| Board | Profile | Status | CPU frequency (policy:governor:min-max:current kHz) | CPU idle states disabled | devfreq (device:governor:Hz) | DDR MHz | CDSP MHz |",
+            "| Board | Profile | Status | CPU frequency (policy:governor:min-max:current kHz) | CPU idle states disabled | devfreq (device:governor:min-max:current Hz) | DDR MHz | CDSP MHz |",
             "|---|---|---|---|---|---|---|---|",
         ]
     )

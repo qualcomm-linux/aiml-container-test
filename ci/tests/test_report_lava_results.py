@@ -23,7 +23,7 @@ PERF_LOCK_RECORD = (
     "AIML_PERF_LOCK profile=1 status=locked "
     "cpufreq=policy0:performance:300000-1800000:1800000 "
     "cpuidle_disabled=4/4 cpuidle_states=WFI "
-    "devfreq=3d00000.gpu:performance:355000000 "
+    "devfreq=3d00000.gpu:performance:180000000-600000000:355000000 "
     "ddr_mhz=not-requested cdsp_mhz=not-requested"
 )
 
@@ -209,7 +209,7 @@ class ReportLavaResultsTest(unittest.TestCase):
         self.assertIn("## SoC settings", summary)
         self.assertIn(
             "| Test Board | 1 | locked | `policy0:performance:300000-1800000:1800000` "
-            "| 4/4 (`WFI`) | `3d00000.gpu:performance:355000000` "
+            "| 4/4 (`WFI`) | `3d00000.gpu:performance:180000000-600000000:355000000` "
             "| `not-requested` | `not-requested` |",
             summary,
         )

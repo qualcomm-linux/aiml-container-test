@@ -58,6 +58,7 @@ are published with each [Daily LAVA workflow][daily] run.
 
 Before the tests, `ci/soc-perf-lock.sh` sets the `performance` governor on every
 cpufreq policy and GPU devfreq device and disables all cpuidle states on the DUT.
+A GPU without that governor has its minimum frequency raised to its highest one.
 DDR and CDSP clocks are SoC specific and are only pinned when the board's LAVA
 job passes `PERF_LOCK_DDR_MHZ` (via `qcom_aoss` debugfs) or
 `PERF_LOCK_CDSP_CLOCKS=core:bus:dma-bus` (via `sysMonAppLE`, which also disables

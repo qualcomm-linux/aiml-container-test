@@ -88,7 +88,23 @@ lock_cpuidle()
 	done
 }
 
-# Only GPUs are pinned; other devfreq devices (bus monitors) are just reported.
+# Kernels without the performance governor still honour a min_freq floor;
+# raise max_freq first so the floor is not clamped to a lowered ceiling.
+pin_devfreq_max()
+{
+	local device=$1 name=$2 frequency top=0
+
+	for frequency in $(<"$device/available_frequencies"); do
+		[[ "$frequency" =~ ^[0-9]+$ ]] && ((frequency > top)) && top=$frequency
+	done
+	if ((top == 0)); then
+		error "$name has neither a performance governor nor available frequencies"
+		return
+	fi
+	write_checked "$device/max_freq" "$top" && write_checked "$device/min_freq" "$top"
+}
+
+# Only GPUs are pinned; other devfreq devices (storage, buses) are just reported.
 lock_devfreq()
 {
 	local device name governors
@@ -101,10 +117,10 @@ lock_devfreq()
 			if [[ " $governors " == *" performance "* ]]; then
 				write_checked "$device/governor" performance
 			else
-				error "$name has no performance governor"
+				pin_devfreq_max "$device" "$name"
 			fi
 		fi
-		devfreq+=("$name:$(<"$device/governor"):$(<"$device/cur_freq")")
+		devfreq+=("$name:$(<"$device/governor"):$(<"$device/min_freq")-$(<"$device/max_freq"):$(<"$device/cur_freq")")
 	done
 }
 
