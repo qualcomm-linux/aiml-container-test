@@ -874,8 +874,7 @@ validate_token qairt-version "$qairt_version"
 validate_token tflite-commit "$tflite_commit"
 
 has_gpu=false
-if compgen -G "$DEVICE_ROOT/dri/renderD*" >/dev/null ||
-	compgen -G "$DEVICE_ROOT/card/renderD*" >/dev/null; then
+if compgen -G "$DEVICE_ROOT/dri/renderD*" >/dev/null; then
 	has_gpu=true
 fi
 

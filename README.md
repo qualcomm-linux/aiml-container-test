@@ -14,10 +14,20 @@ docker build  --platform linux/arm64 .
 
 ## How to use the container
 
-Start the container with `host` networking and forwarding the GPU devices nodes inside `/dev/dri`:
+Generate the CDI specs on the device with [qualcomm-cdi-generator](https://github.com/qualcomm-linux/qualcomm-CDI-generator); Docker 26, as shipped in Debian trixie, also needs `"features": {"cdi": true}` in `/etc/docker/daemon.json`:
 
 ```bash
-docker run --network host --device /dev/dri -it --entrypoint /bin/bash <container URI>
+python3 qualcomm-cdi-generator.py --classes gpu,dmaheap,fastrpc-cdsp
+```
+
+Start the container with `host` networking and the GPU, DMA heap and CDSP devices (leave out any the board does not have):
+
+```bash
+docker run --network host \
+  --device qualcomm.com/gpu=renderD:all \
+  --device qualcomm.com/dmaheap=dmaheap-system:all \
+  --device qualcomm.com/fastrpc-cdsp=fastrpc-cdsp:all \
+  -it --entrypoint /bin/bash <container URI>
 ```
 
 Once inside run the helper script:
