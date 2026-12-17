@@ -55,6 +55,8 @@ GPU device is unavailable.
 
 CI tracks TensorFlow Lite latency per board in LAVA. Measurements and comparisons
 are published with each [Daily LAVA workflow][daily] run.
+Boards with a CDSP pass `ACCELERATORS=cpu,gpu,cdsp`, so a CDSP that fails to boot
+fails and retries the job instead of silently dropping its results.
 
 Before the tests, `ci/soc-perf-lock.sh` sets the `performance` governor on every
 cpufreq policy and GPU devfreq device and disables all cpuidle states on the DUT.

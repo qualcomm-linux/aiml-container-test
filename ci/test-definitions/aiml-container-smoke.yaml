@@ -1,10 +1,14 @@
 metadata:
   format: Lava-Test Test Definition 1.0
   name: aiml-container-smoke
+# Boards with a CDSP list it explicitly, so a DSP that failed to boot fails the
+# run instead of silently dropping its cases; auto runs whatever is present.
+params:
+  ACCELERATORS: auto
 run:
   steps:
   - |
-    bash -euo pipefail <<'EOF'
+    ACCELERATORS="$ACCELERATORS" bash -euo pipefail <<'EOF'
     test -s aiml-container.tar
     test -s qualcomm-cdi-generator.py
     test -s lava-result-relay.sh
@@ -65,6 +69,6 @@ run:
     if compgen -G '/dev/fastrpc-cdsp*' >/dev/null; then
       device_args+=(--device=qualcomm.com/fastrpc-cdsp=fastrpc-cdsp:all)
     fi
-    docker run --rm --network host "${device_args[@]}" --entrypoint /bin/bash "$image" -lc '[ -e /dev/card ] || ln -s /dev/dri /dev/card; /run-tflite.sh' |
+    docker run --rm --network host -e ACCELERATORS "${device_args[@]}" --entrypoint /bin/bash "$image" -lc '[ -e /dev/card ] || ln -s /dev/dri /dev/card; /run-tflite.sh' |
       bash ./lava-result-relay.sh
     EOF
