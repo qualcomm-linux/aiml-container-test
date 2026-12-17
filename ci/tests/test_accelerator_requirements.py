@@ -9,7 +9,7 @@ import yaml
 
 REPOSITORY = Path(__file__).parents[2]
 TEST_DEFINITION = REPOSITORY / "ci/test-definitions/aiml-container-smoke.yaml"
-CDSP_BOARDS = ("qcs6490-rb3gen2-vision-kit", "monaco-arduino-monza")
+CDSP_BOARDS = ("qcs6490-rb3gen2-vision-kit", "glymur-crd", "monaco-arduino-monza")
 
 
 def smoke_parameters(board):

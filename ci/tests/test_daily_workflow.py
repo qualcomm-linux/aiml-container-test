@@ -95,7 +95,7 @@ class DailyWorkflowTest(unittest.TestCase):
         self.assertIn(digest, generic)
         self.assertIn(digest, arduino)
 
-    def test_canonical_generic_summary_aggregates_all_four_board_reports(self):
+    def test_canonical_generic_summary_aggregates_all_board_reports(self):
         publish = job_block(self.lava, "publish-test-results")
         self.assertIn("name: Publish Tests Results", publish)
         self.assertIn("needs: submit-job", publish)
@@ -129,6 +129,7 @@ class DailyWorkflowTest(unittest.TestCase):
             {
                 "qrb2210-rb1",
                 "qcs6490-rb3gen2-vision-kit",
+                "glymur-crd",
                 "monaco-arduino-monza",
                 "qrb2210-arduino-imola",
             },
