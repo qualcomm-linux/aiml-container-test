@@ -47,8 +47,11 @@ write_checked()
 
 join()
 {
-	local IFS=,
-	printf '%s' "${*:-none}"
+	local out
+
+	(($#)) || { printf none; return; }
+	printf -v out '%s,' "$@"
+	printf '%s' "${out%,}"
 }
 
 lock_cpufreq()
