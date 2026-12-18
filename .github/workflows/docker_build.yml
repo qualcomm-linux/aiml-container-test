@@ -322,7 +322,7 @@ jobs:
       if: inputs.create_test_url
       env:
         ARTIFACT_FILE: aiml-container-test-repository.tar.gz
-        ARTIFACTS_GATEWAY: https://qli-prod-artifacts.qualcomm.com
+        ARTIFACTS_URL: ${{ steps.upload_artifacts_s3.outputs.url }}
         DESTINATION: ${{ github.repository_owner }}/${{ github.event.repository.name }}/${{ github.run_id }}-${{ github.run_attempt }}
         S3_BUCKET: qcom-prd-gh-artifacts
       run: |
@@ -333,7 +333,7 @@ jobs:
         aws s3api head-object --bucket "$S3_BUCKET" --key "$object_key" >/dev/null
         # LAVA fetches it through the artifacts gateway with its own token,
         # so the job definition carries no presigned credentials
-        printf '%s\n' "${ARTIFACTS_GATEWAY}/${S3_BUCKET}/${object_key}" >"${RUNNER_TEMP}/container_url"
+        printf '%s\n' "${ARTIFACTS_URL}${ARTIFACT_FILE}" >"${RUNNER_TEMP}/container_url"
 
     - name: Upload LAVA download URL
       if: inputs.create_test_url
