@@ -57,6 +57,8 @@ actions:
       path: aiml-container-smoke.yaml
       repository: "{{CONTAINER_URL}}"
       compression: gz
+      headers:
+        QLIAuthorization: Q_QLI_S3_TOKEN
       parameters:
         ACCELERATORS: "cpu,gpu,cdsp"
 context:

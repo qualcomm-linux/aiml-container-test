@@ -7,7 +7,7 @@ on:
   workflow_call:
     inputs:
       create_test_url:
-        description: Create a short-lived container URL for the LAVA job
+        description: Create the container URL for the LAVA job
         required: false
         type: boolean
         default: false
@@ -21,7 +21,7 @@ on:
   workflow_dispatch:
     inputs:
       create_test_url:
-        description: Create a short-lived container URL for the LAVA job
+        description: Create the container URL for the LAVA job
         required: false
         type: boolean
         default: false
@@ -318,10 +318,11 @@ jobs:
         s3_bucket: qcom-prd-gh-artifacts
         path: OCI-artifacts
 
-    - name: Create short-lived LAVA download URL
+    - name: Create LAVA download URL
       if: inputs.create_test_url
       env:
         ARTIFACT_FILE: aiml-container-test-repository.tar.gz
+        ARTIFACTS_GATEWAY: https://qli-prod-artifacts.qualcomm.com
         DESTINATION: ${{ github.repository_owner }}/${{ github.event.repository.name }}/${{ github.run_id }}-${{ github.run_attempt }}
         S3_BUCKET: qcom-prd-gh-artifacts
       run: |
@@ -330,14 +331,11 @@ jobs:
         aws sts get-caller-identity >/dev/null
         object_key="${DESTINATION}/${ARTIFACT_FILE}"
         aws s3api head-object --bucket "$S3_BUCKET" --key "$object_key" >/dev/null
-        url="$(aws s3 presign "s3://${S3_BUCKET}/${object_key}" --expires-in 21600)"
-        case "$url" in
-          https://*) ;;
-          *) echo "::error::AWS did not return an HTTPS URL"; exit 1 ;;
-        esac
-        printf '%s\n' "$url" >"${RUNNER_TEMP}/container_url"
+        # LAVA fetches it through the artifacts gateway with its own token,
+        # so the job definition carries no presigned credentials
+        printf '%s\n' "${ARTIFACTS_GATEWAY}/${S3_BUCKET}/${object_key}" >"${RUNNER_TEMP}/container_url"
 
-    - name: Upload short-lived LAVA download URL
+    - name: Upload LAVA download URL
       if: inputs.create_test_url
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
