@@ -9,6 +9,9 @@ run:
   steps:
   - |
     ACCELERATORS="$ACCELERATORS" bash -euo pipefail <<'EOF'
+    # Kernel messages on the serial console can land inside result records and
+    # break their parsing; keep them in the ring buffer only.
+    dmesg -n 1
     test -s aiml-container.tar
     test -s qualcomm-cdi-generator.py
     test -s lava-result-relay.sh
