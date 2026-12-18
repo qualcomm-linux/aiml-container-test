@@ -345,7 +345,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
-      - name: Download short-lived container URL
+      - name: Download container URL
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: container-test-url-${{ github.run_id }}
@@ -363,32 +363,23 @@ jobs:
           import os
           import re
           from pathlib import Path
-          from urllib.parse import parse_qs, urlsplit
+          from urllib.parse import urlsplit
 
           url = os.environ["CONTAINER_URL"]
           parsed = urlsplit(url)
-          valid_host = (
-              parsed.hostname == "qcom-prd-gh-artifacts.s3.amazonaws.com"
-              or (
-                  parsed.hostname is not None
-                  and parsed.hostname.startswith("qcom-prd-gh-artifacts.s3.")
-                  and parsed.hostname.endswith(".amazonaws.com")
-              )
-          )
           path_match = re.fullmatch(
-              rf"/{re.escape(os.environ['GITHUB_REPOSITORY'])}/"
+              rf"/qcom-prd-gh-artifacts/{re.escape(os.environ['GITHUB_REPOSITORY'])}/"
               rf"{re.escape(os.environ['GITHUB_RUN_ID'])}-([1-9][0-9]*)/"
               r"aiml-container-test-repository\.tar\.gz",
               parsed.path,
           )
-          query = parse_qs(parsed.query)
           if (
               parsed.scheme != "https"
-              or not valid_host
+              or parsed.netloc != "qli-prod-artifacts.qualcomm.com"
               or path_match is None
               or int(path_match.group(1)) > int(os.environ["GITHUB_RUN_ATTEMPT"])
-              or "X-Amz-Signature" not in query
-              or int(query.get("X-Amz-Expires", ["0"])[0]) > 21600
+              or parsed.query
+              or parsed.fragment
           ):
               raise SystemExit("container URL failed validation")
 
